@@ -1,5 +1,5 @@
-const CACHE = 'halcon-v2';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'vendor/jspdf.umd.min.js', 'vendor/supabase.js', 'config.js',
+const CACHE = 'halcon-v3';
+const FILES = ['./', 'index.html', 'styles.css', 'core.js', 'birds.js', 'feed.js', 'register.js', 'app.js', 'manifest.webmanifest', 'vendor/jspdf.umd.min.js', 'vendor/supabase.js', 'config.js',
   'icons/logo-light.png', 'icons/logo-dark.png', 'icons/placeholder.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
