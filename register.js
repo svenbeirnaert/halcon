@@ -45,7 +45,7 @@ async function proposeRegOut(b, reason, date) {
   return DB.saveItem({ id: uid(), kind: 'regout', status: 'pending', nr: '', date: date || todayISO(), reason,
     species: (rin && rin.species) || b.latin || '', annex: (rin && rin.annex) || b.annex || '', ident: (rin && rin.ident) || b.ring || '',
     nature: reason === 'Overleden' ? 'dood dier' : 'levend dier', qty: '1', destination: '', refIn: rin ? rin.id : '',
-    cites: '', birdId: b.id, createdAt: Date.now() });
+    cites: (rin && rin.cites) || b.cites || '', birdId: b.id, createdAt: Date.now() });
 }
 
 /* ================= overzicht ================= */
@@ -148,6 +148,7 @@ function viewRegLine(id) {
       const rin = DB.item(r.refIn);
       if (rin) {
         r.species = fm.species.value = rin.species || ''; r.ident = fm.ident.value = rin.ident || ''; r.annex = rin.annex || '';
+        if (!fm.cites.value.trim() && rin.cites) r.cites = fm.cites.value = rin.cites;
         $$('#annex button').forEach(y => y.classList.toggle('on', y.dataset.v === r.annex));
         if (rin.birdId && !linkedElsewhere(rin.birdId)) r.birdId = fm.birdId.value = rin.birdId;
       }
