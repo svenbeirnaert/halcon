@@ -226,7 +226,7 @@ function viewHub(id) {
 const DOC_TYPES = ['Overdrachtsverklaring', 'CITES-certificaat', 'Chip-identificatie', 'Ringcertificaat', 'Dierenartsattest', 'Factuur'];
 function docsHTML(bid, editable) {
   const docs = DB.list('doc').filter(d => d.birdId === bid).sort((a, c) => (c.date || '').localeCompare(a.date || ''));
-  return docs.map(d => `<button class="docrow" data-doc="${d.id}"><span class="dic">${d.file && d.file.type === 'application/pdf' ? I.pdf : I.camera}</span>
+  return docs.map(d => `<button type="button" class="docrow" data-doc="${d.id}"><span class="dic">${d.file && d.file.type === 'application/pdf' ? I.pdf : I.camera}</span>
     <span class="dt"><b>${esc(d.type || 'Document')}</b><span>${[d.date ? fmtDate(d.date) : '', d.description].filter(Boolean).map(esc).join(' · ')}</span></span>${editable ? I.edit.replace('<svg', '<svg width="18" height="18"') : I.chev}</button>`).join('')
     + (editable ? `<button type="button" class="menu-item small" id="adddoc">${I.plus} Document toevoegen (foto of PDF)</button>`
       : docs.length ? '' : '<div class="row"><span class="k">Nog geen documenten · toevoegen via Bewerk</span></div>');
