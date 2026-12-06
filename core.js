@@ -1,7 +1,7 @@
 /* Valkerij Halcón – kern: hulpfuncties, opslag, synchronisatie, bestanden, weer, ui-bouwstenen.
    Versie 2. Geen build nodig. */
 'use strict';
-const APP_VERSION = '2.0.6';
+const APP_VERSION = '2.0.7';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
@@ -16,7 +16,14 @@ const fmtDate = (iso, opt = { day: 'numeric', month: 'short', year: 'numeric' })
 const fmtLong = iso => fmtDate(iso, { weekday: 'short', day: 'numeric', month: 'long' });
 const fmtNum = n => new Intl.NumberFormat('nl-BE').format(n);
 const fmtEUR = n => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(n || 0);
-const fmtQty = q => { const w = Math.floor(q), h = Math.abs(q - w) >= 0.25 && Math.abs(q - w) < 0.75; return w === 0 && h ? '½' : `${fmtNum(h ? w : Math.round(q))}${h ? '½' : ''}`; };
+const fmtQty = q => {
+  q = Math.round((+q || 0) * 100) / 100;
+  const w = Math.floor(q + 1e-9), f = Math.round((q - w) * 100) / 100;
+  const fr = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[f];
+  if (!f) return fmtNum(w);
+  if (!fr) return fmtNum(q);
+  return (w ? fmtNum(w) : '') + fr;
+};
 const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
 const norm = s => String(s || '').toLowerCase().replace(/[\s\-_.\/]/g, '');
 function relDay(iso) {

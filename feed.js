@@ -8,6 +8,8 @@ const foodsVisible = () => foodsAll().filter(f => !f.hidden);
 const food = id => DB.item(id);
 const foodName = id => (food(id) || {}).name || 'Onbekend voer';
 const foodColor = id => { const i = foodsAll().findIndex(f => f.id === id); return FOOD_COLORS[(i < 0 ? 0 : i) % FOOD_COLORS.length]; };
+const foodStep = id => { const f = food(id); return f && f.step ? +f.step : 0.5; };
+const STEPS = [[1, 'Hele stuks'], [0.5, 'Per half'], [0.25, 'Per kwart']];
 const pieceLabel = (q, name) => `${fmtQty(q)} × ${name}`;
 
 /* ---------- berekeningen ---------- */
@@ -106,8 +108,8 @@ function bindFeedCard(b, date) {
     else await DB.saveItem(r);
     el.innerHTML = feedCardHTML(b, date); bindFeedCard(b, date);
   };
-  $$('[data-p]', el).forEach(x => x.onclick = () => { const r = get(); r.items[+x.dataset.p].qty += 0.5; put(r); });
-  $$('[data-m]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items[+x.dataset.m]; it.qty -= 0.5; if (it.qty <= 0) r.items.splice(+x.dataset.m, 1); put(r); });
+  $$('[data-p]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items[+x.dataset.p]; it.qty += foodStep(it.foodId); put(r); });
+  $$('[data-m]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items[+x.dataset.m]; it.qty = Math.round((it.qty - foodStep(it.foodId)) * 100) / 100; if (it.qty <= 0) r.items.splice(+x.dataset.m, 1); put(r); });
   const add = $('[data-add]', el); if (add) add.onclick = () => pickFood(b, fid => { const r = get(); r.fast = false; const it = r.items.find(i => i.foodId === fid); it ? it.qty += 1 : r.items.push({ foodId: fid, qty: 1 }); put(r); });
   const same = $('[data-same]', el); if (same) same.onclick = () => { const p = DB.item(feedId(addDays(date, -1), b.id)); const r = get(); r.items = (p.items || []).map(x => ({ ...x })); r.fast = !!p.fast; put(r); };
   $('[data-fast]', el).onclick = () => { const r = get(); r.fast = !r.fast; if (r.fast) r.items = []; put(r); };
@@ -115,7 +117,7 @@ function bindFeedCard(b, date) {
 function pickFood(b, cb) {
   openSheet(`<div class="sh"><h2>Voer voor ${esc(b.name)}</h2><button data-x>Sluit</button></div>
     <div class="food-pick">${foodsVisible().map(f => `<button data-f="${f.id}"><span class="dot" style="background:${foodColor(f.id)}"></span>${esc(f.name)}</button>`).join('')}</div>
-    <p class="hint" style="text-align:center">Het aantal pas je daarna aan met − en + (per halve).</p>
+    <p class="hint" style="text-align:center">Het aantal pas je daarna aan met − en + (per stuk, half of kwart, zoals ingesteld bij de voersoort).</p>
     <a class="btn secondary" href="#/voeding/soorten" style="margin-top:8px">${I.edit} Keuzelijst aanpassen</a>`, (sh, close) => {
     $('[data-x]', sh).onclick = close;
     $('a', sh).addEventListener('click', close);
@@ -137,7 +139,7 @@ function viewFeedQuick() {
       <button class="iconbtn dark" id="next" aria-label="Volgende dag" ${isToday ? 'disabled' : ''}>${I.chevR}</button>
       <button class="today-btn" id="today" ${isToday ? 'disabled' : ''}>Vandaag</button>
     </div>
-    <p class="hint" style="padding:0 4px 10px">Tik op + en − per halve. Alles wordt meteen bewaard.</p>
+    <p class="hint" style="padding:0 4px 10px">Tik op + en −: per stuk, half of kwart, zoals ingesteld bij de voersoort. Alles wordt meteen bewaard.</p>
     ${birds.map(b => `<div class="quick-card" id="qc_${b.id}">${quickCardHTML(b, date, foods)}</div>`).join('')}
     <a class="btn secondary" href="#/voeding" style="margin-top:6px">${I.check} Klaar</a>
   </main>`;
@@ -166,8 +168,8 @@ function bindQuickCard(b, date, foods) {
     if (!r.fast && !r.items.length) { if (DB.item(r.id)) await DB.deleteItem(r.id); } else await DB.saveItem(r);
     el.innerHTML = quickCardHTML(b, date, foods); bindQuickCard(b, date, foods);
   };
-  $$('[data-p]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items.find(i => i.foodId === x.dataset.p); it ? it.qty += 0.5 : r.items.push({ foodId: x.dataset.p, qty: 1 }); put(r); });
-  $$('[data-m]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items.find(i => i.foodId === x.dataset.m); if (it) it.qty -= 0.5; put(r); });
+  $$('[data-p]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items.find(i => i.foodId === x.dataset.p); it ? it.qty += foodStep(it.foodId) : r.items.push({ foodId: x.dataset.p, qty: 1 }); put(r); });
+  $$('[data-m]', el).forEach(x => x.onclick = () => { const r = get(); const it = r.items.find(i => i.foodId === x.dataset.m); if (it) it.qty = Math.round((it.qty - foodStep(it.foodId)) * 100) / 100; put(r); });
   const same = $('[data-same]', el); if (same) same.onclick = () => { const p = DB.item(feedId(addDays(date, -1), b.id)); const r = get(); r.items = (p.items || []).map(x => ({ ...x })); r.fast = !!p.fast; put(r); };
   $('[data-fast]', el).onclick = () => { const r = get(); r.fast = !r.fast; if (r.fast) r.items = []; put(r); };
 }
@@ -176,7 +178,7 @@ function bindQuickCard(b, date, foods) {
 function viewFoods() {
   const all = foodsAll(), vis = all.filter(f => !f.hidden), hid = all.filter(f => f.hidden);
   const row = f => { const st = stockOf(f.id), p = priceOn(f.id, todayISO()); return `<button class="docrow" data-f="${f.id}"><span class="dot big" style="background:${foodColor(f.id)}"></span>
-    <span class="dt"><b>${esc(f.name)}</b><span>Gekocht ${f.unit === 'kg' ? 'per kg' : 'per stuk'}${p != null ? ` · ${fmtEUR(p)}/stuk` : ''}</span></span>${I.chev}</button>`; };
+    <span class="dt"><b>${esc(f.name)}</b><span>${{ 1: 'Hele stuks', 0.5: 'Per half', 0.25: 'Per kwart' }[foodStep(f.id)]} · gekocht ${f.unit === 'kg' ? 'per kg' : 'per stuk'}${p != null ? ` · ${fmtEUR(p)}/stuk` : ''}</span></span>${I.chev}</button>`; };
   app.innerHTML = feedHead('soorten') + `<main class="with-tabs">
     <div class="section-title">Keuzelijst voer · ${vis.length}</div>
     ${vis.length ? `<div class="group">${vis.map(row).join('')}</div>` : `<div class="empty"><p>Nog geen voersoorten. Tik op <b>Voersoort</b>.</p>
@@ -186,20 +188,22 @@ function viewFoods() {
   $('#add').onclick = () => foodSheet();
   $$('[data-f]').forEach(x => x.onclick = () => foodSheet(DB.item(x.dataset.f)));
   const s = $('#std'); if (s) s.onclick = async () => {
-    for (const [name, unit] of [['Kuiken', 'kg'], ['Muis', 'kg'], ['Rat', 'kg'], ['Cavia', 'kg'], ['Kwartel', 'kg'], ['Duif', 'stuk'], ['Konijn', 'stuk']])
-      await DB.saveItem({ id: uid(), kind: 'food', name, unit, hidden: false, createdAt: Date.now() }, true);
+    for (const [name, unit, step] of [['Kuiken', 'kg', 1], ['Muis', 'kg', 1], ['Rat', 'kg', 0.5], ['Cavia', 'kg', 0.5], ['Kwartel', 'kg', 1], ['Duif', 'stuk', 0.5], ['Konijn', 'stuk', 0.25]])
+      await DB.saveItem({ id: uid(), kind: 'food', name, unit, step, hidden: false, createdAt: Date.now() }, true);
     Sync.soon(); toast('Standaardlijst toegevoegd'); render();
   };
 }
 function foodSheet(f) {
   const isNew = !f;
-  f = f ? { ...f } : { id: uid(), kind: 'food', name: '', unit: 'stuk', hidden: false, createdAt: Date.now() };
+  f = f ? { ...f } : { id: uid(), kind: 'food', name: '', unit: 'stuk', step: 1, hidden: false, createdAt: Date.now() };
+  if (!f.step) f.step = 0.5;
   const used = !isNew && (DB.list('feed').some(x => (x.items || []).some(i => i.foodId === f.id)) || DB.list('purchase').some(p => (p.lines || []).some(l => l.foodId === f.id)));
   openSheet(`<div class="sh"><button data-x>Annuleer</button><h2>${isNew ? 'Nieuwe voersoort' : 'Voersoort'}</h2><button data-ok style="font-weight:700">Bewaar</button></div>
     <form class="form" id="ff" autocomplete="off"><div class="group">
       <label class="field"><span>Naam</span><input name="name" value="${esc(f.name)}" placeholder="bv. Kuiken" autocapitalize="sentences"></label>
       <div class="field"><span>Hoe staat het op de factuur?</span><div class="seg" id="unit">${[['stuk', 'Per stuk'], ['kg', 'Per kg']].map(([k, v]) => `<button type="button" data-v="${k}" class="${f.unit === k ? 'on' : ''}">${v}</button>`).join('')}</div></div>
-      <div class="hint" style="padding-top:8px">Bij "per kg" vul je bij elke levering het geschatte gewicht van één stuk in, zodat de app het aantal stuks kan berekenen.</div>
+      <div class="field"><span>Hoe wordt het gevoederd?</span><div class="seg" id="step">${STEPS.map(([k, v]) => `<button type="button" data-v="${k}" class="${+f.step === k ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+      <div class="hint" style="padding-top:8px">Kleine voederdieren (muis, kuiken…): hele stuks. Grote (rat, cavia, konijn, duif…): per half of per kwart. Bij "per kg" vul je bij elke levering het geschatte gewicht van één stuk in, zodat de app het aantal stuks kan berekenen.</div>
     </div>
     ${isNew ? '' : `<div class="group"><button type="button" class="check ${f.hidden ? 'on' : ''}" id="hid"><span class="box">${I.check}</span><div><b>Verbergen in de keuzelijst</b><span>Blijft bewaard in de overzichten</span></div></button></div>`}
     ${!isNew && !used ? `<button type="button" class="btn danger" data-del>${I.trash} Verwijderen</button>` : ''}
@@ -208,6 +212,7 @@ function foodSheet(f) {
     if (isNew) setTimeout(() => fm.name.focus(), 350);
     $('[data-x]', sh).onclick = close;
     $$('#unit button', sh).forEach(b => b.onclick = () => { f.unit = b.dataset.v; $$('#unit button', sh).forEach(x => x.classList.toggle('on', x === b)); });
+    $$('#step button', sh).forEach(b => b.onclick = () => { f.step = +b.dataset.v; $$('#step button', sh).forEach(x => x.classList.toggle('on', x === b)); });
     const h = $('#hid', sh); if (h) h.onclick = () => { f.hidden = !f.hidden; h.classList.toggle('on', f.hidden); };
     const save = async e => {
       e && e.preventDefault(); f.name = fm.name.value.trim();
@@ -336,7 +341,7 @@ function viewStock() {
   $$('[data-cnt]').forEach(b => b.onclick = () => {
     const fid = b.dataset.cnt;
     openSheet(`<div class="sh"><button data-x>Annuleer</button><h2>${esc(foodName(fid))} tellen</h2><button data-ok style="font-weight:700">Bewaar</button></div>
-      <div class="group"><div class="bigweight"><input id="cnt" type="number" inputmode="decimal" step="0.5" placeholder="0"><span>stuks</span></div>
+      <div class="group"><div class="bigweight"><input id="cnt" type="number" inputmode="decimal" step="0.25" placeholder="0"><span>stuks</span></div>
       <div class="zonehint">Hoeveel heb je nu nog (na het voederen van vandaag)?</div></div>`, (sh, close) => {
       $('[data-x]', sh).onclick = close; setTimeout(() => $('#cnt', sh).focus(), 350);
       $('[data-ok]', sh).onclick = async () => {
