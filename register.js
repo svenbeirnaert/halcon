@@ -62,7 +62,7 @@ function viewRegister() {
         <i>${esc(r.species || 'soort?')}</i>
         <span>${[r.ident, r.kind === 'regin' ? r.origin : r.destination, rin ? `ref. N° ${rin.nr}` : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
       <span class="rr">${b ? `<span class="pill link">${I.link}${esc(b.name)}</span>` : r.birdName ? `<span class="pill muted">${esc(r.birdName)}</span>` : ''}
-        ${out ? `<span class="pill muted">vertrokken</span>` : ''}${r.status === 'pending' ? '<span class="pill warn">te bevestigen</span>' : ''}</span></a>`;
+        ${out && out.status !== 'pending' ? `<span class="pill muted">vertrokken</span>` : ''}${r.status === 'pending' ? '<span class="pill warn">te bevestigen</span>' : ''}</span></a>`;
   };
   app.innerHTML = topbar('Inventaris', { back: '#/' }) + `<main>
     ${pending.length ? `<div class="section-title warn-t">${I.warn} Te bevestigen · ${pending.length}</div><div class="group reg">${pending.map(row).join('')}</div>` : ''}
@@ -105,7 +105,7 @@ function viewRegLine(id) {
     const openIns = DB.list('regin').filter(x => x.status !== 'pending' && (!outOf(x.id) || x.id === r.refIn)).sort(byNr);
     const birds = [...activeBirds(), ...sortedBirds(DB.birds.filter(x => x.archived))];
     app.innerHTML = topbar(`${isNew ? 'Nieuwe regel' : pending ? 'Voorstel' : 'Regel'} · ${cfg.title}`, { back: '#/inventaris', right: '<button class="textbtn" id="save">Bewaar</button>' }) + `<main><form class="form" id="rf" autocomplete="off">
-      ${pending ? `<div class="archived-banner">${I.warn} Dit is een voorstel van de app. Kijk alles na, vul aan en tik op <b>Bevestigen</b>. Pas dan krijgt de regel een volgnummer.</div>` : ''}
+      ${pending ? `<div class="archived-banner">${I.warn} Dit is een voorstel van de app. Kijk alles na, vul aan en tik op <b>Bevestigen</b>. Pas dan krijgt de regel een volgnummer. Hoort deze regel niet in het register (bv. een testvogel)? Tik dan op <b>Verwijderen</b>.</div>` : ''}
       <div class="group"><h3>${cfg.full}</h3>
         <div class="two"><label class="field"><span>(1) N° volgnummer</span><input name="nr" inputmode="numeric" value="${esc(r.nr)}" placeholder="${pending ? 'bij bevestigen: ' : 'volgend: '}${sugg}"></label>
           <label class="field"><span>(2) Datum ${kind === 'regin' ? 'binnenkomst' : 'vertrek'}</span><input name="date" type="date" value="${esc(r.date)}"></label></div>
@@ -130,9 +130,9 @@ function viewRegLine(id) {
       </div>
       <div class="group"><h3>Opmerking (niet op de afdruk)</h3><label class="field"><textarea name="note" rows="2" placeholder="bv. correctie, verwijzing naar document">${esc(r.note || '')}</textarea></label></div>
       ${r.editedAt ? `<p class="hint" style="padding:0 6px">Laatst gewijzigd op ${new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(r.editedAt)}</p>` : ''}
-      <div class="btn-row">
+      <div class="btn-row ${pending ? 'side' : ''}">
         <button class="btn primary leather" type="submit">${pending ? `${I.check} Bevestigen` : 'Bewaren'}</button>
-        ${pending ? `<button type="button" class="btn danger" id="discard">${I.trash} Voorstel verwijderen</button>` : ''}
+        ${pending ? `<button type="button" class="btn danger" id="discard">${I.trash} Verwijderen</button>` : ''}
       </div>
       ${latinDatalist()}${contactsDatalist()}<datalist id="nature-list">${NATURES.map(n => `<option value="${n}">`).join('')}</datalist>
     </form></main>`;

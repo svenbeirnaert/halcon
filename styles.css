@@ -431,3 +431,5 @@ small.muted{font-size:13px}
 .tb-side{flex:none;width:84px;display:flex;align-items:center;gap:2px}
 .tb-side.right{justify-content:flex-end}
 .tb-side .iconbtn{width:40px}
+.btn-row.side{display:grid;grid-template-columns:3fr 2fr;gap:10px}
+.btn-row.side .btn{margin:0}

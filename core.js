@@ -1,7 +1,7 @@
 /* Valkerij Halcón – kern: hulpfuncties, opslag, synchronisatie, bestanden, weer, ui-bouwstenen.
    Versie 2. Geen build nodig. */
 'use strict';
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.0.5';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);

@@ -276,9 +276,12 @@ function viewInfo(id) {
     toast('Teruggezet'); render();
   };
   const d = $('#del'); if (d) d.onclick = async () => {
-    if (await confirmSheet(`${b.name} verwijderen?`, 'Alle gegevens, metingen, voeding en documenten van deze vogel worden definitief gewist. Registerregels blijven bewaard. Dit kan niet ongedaan gemaakt worden.', 'Definitief verwijderen')) {
+    if (await confirmSheet(`${b.name} verwijderen?`, 'Alle gegevens, metingen, voeding en documenten van deze vogel worden definitief gewist. Bevestigde registerregels blijven bewaard; voorstellen die nog niet bevestigd zijn, worden mee verwijderd. Dit kan niet ongedaan gemaakt worden.', 'Definitief verwijderen')) {
       for (const doc of DB.list('doc').filter(x => x.birdId === b.id)) if (doc.file) await Files.remove(doc.file);
-      for (const r of DB.items.filter(x => (x.kind === 'regin' || x.kind === 'regout') && x.birdId === b.id)) { r.birdId = ''; r.birdName = b.name; await DB.saveItem(r); }
+      for (const r of DB.items.filter(x => (x.kind === 'regin' || x.kind === 'regout') && x.birdId === b.id)) {
+        if (r.status === 'pending') await DB.deleteItem(r.id); // voorstel, nog niet in het register
+        else { r.birdId = ''; r.birdName = b.name; await DB.saveItem(r); }
+      }
       await DB.deleteBird(b.id); toast('Verwijderd'); go('#/archief');
     }
   };
