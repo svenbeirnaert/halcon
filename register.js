@@ -185,6 +185,9 @@ function viewRegLine(id) {
     };
     fm.onsubmit = save; $('#save').onclick = save;
   };
+  const start = JSON.parse(JSON.stringify(r));
+  const KEYS = ['nr', 'date', 'species', 'annex', 'ident', 'nature', 'qty', 'origin', 'destination', 'cites', 'birdId', 'refIn', 'note'];
+  state.guard = () => KEYS.some(k => String(start[k] ?? '').trim() !== String(r[k] ?? '').trim());
   draw();
 }
 

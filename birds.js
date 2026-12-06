@@ -223,7 +223,14 @@ function viewHub(id) {
     </div></main>`;
 }
 
-const DOC_TYPES = ['CITES-certificaat', 'Overdrachtsverklaring', 'Factuur', 'Dierenartsattest', 'Ringcertificaat', 'Andere'];
+const DOC_TYPES = ['Overdrachtsverklaring', 'CITES-certificaat', 'Chip-identificatie', 'Ringcertificaat', 'Dierenartsattest', 'Factuur'];
+function docsHTML(bid, editable) {
+  const docs = DB.list('doc').filter(d => d.birdId === bid).sort((a, c) => (c.date || '').localeCompare(a.date || ''));
+  return docs.map(d => `<button class="docrow" data-doc="${d.id}"><span class="dic">${d.file && d.file.type === 'application/pdf' ? I.pdf : I.camera}</span>
+    <span class="dt"><b>${esc(d.type || 'Document')}</b><span>${[d.date ? fmtDate(d.date) : '', d.description].filter(Boolean).map(esc).join(' · ')}</span></span>${editable ? I.edit.replace('<svg', '<svg width="18" height="18"') : I.chev}</button>`).join('')
+    + (editable ? `<button type="button" class="menu-item small" id="adddoc">${I.plus} Document toevoegen (foto of PDF)</button>`
+      : docs.length ? '' : '<div class="row"><span class="k">Nog geen documenten · toevoegen via Bewerk</span></div>');
+}
 function viewInfo(id) {
   const b = DB.bird(id); if (!b) return go('#/vogels');
   const row = (k, v) => v ? `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>` : '';
@@ -252,9 +259,7 @@ function viewInfo(id) {
       ${!rin ? `<button class="menu-item small" id="linkreg">${I.link} Koppelen aan een registerregel</button>` : ''}
     </div>
     <div class="group"><h3>Documenten</h3>
-      ${docs.map(d => `<button class="docrow" data-doc="${d.id}"><span class="dic">${d.file && d.file.type === 'application/pdf' ? I.pdf : I.camera}</span>
-        <span class="dt"><b>${esc(d.type || 'Document')}</b><span>${[d.date ? fmtDate(d.date) : '', d.description].filter(Boolean).map(esc).join(' · ')}</span></span>${I.chev}</button>`).join('')}
-      <button class="menu-item small" id="adddoc">${I.plus} Document toevoegen (foto of PDF)</button>
+      ${docsHTML(id, false)}
     </div>
     ${b.notes ? `<div class="group"><h3>Notities</h3><div class="notes">${esc(b.notes)}</div></div>` : ''}
     <div class="btn-row">
@@ -277,19 +282,21 @@ function viewInfo(id) {
       await DB.deleteBird(b.id); toast('Verwijderd'); go('#/archief');
     }
   };
-  $('#adddoc').onclick = () => docSheet(b);
-  $$('[data-doc]').forEach(x => x.onclick = () => docSheet(b, DB.item(x.dataset.doc)));
+  $$('[data-doc]').forEach(x => x.onclick = () => { const d = DB.item(x.dataset.doc); if (d && d.file) Files.open(d.file); });
   const lr = $('#linkreg'); if (lr) lr.onclick = () => linkBirdSheet(b);
 }
 
-function docSheet(b, d) {
+function docSheet(b, d, onDone) {
+  const after = () => onDone ? onDone() : render();
   const isNew = !d;
-  d = d ? { ...d } : { id: uid(), kind: 'doc', birdId: b.id, type: 'CITES-certificaat', date: todayISO(), description: '' };
+  d = d ? { ...d } : { id: uid(), kind: 'doc', birdId: b.id, type: 'Overdrachtsverklaring', date: todayISO(), description: '' };
+  const custom = d.type && !DOC_TYPES.includes(d.type);
   let picked = null;
   openSheet(`<div class="sh"><button data-x>Annuleer</button><h2>${isNew ? 'Nieuw document' : 'Document'}</h2><button data-ok style="font-weight:700">Bewaar</button></div>
     <form class="form" id="df" autocomplete="off">
       <div class="group">
-        <label class="field"><span>Soort document</span><input name="type" list="doctypes" value="${esc(d.type)}"></label>
+        <label class="field"><span>Soort document</span><select name="type">${DOC_TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}<option value="__andere" ${custom ? 'selected' : ''}>Andere…</option></select></label>
+        <label class="field" id="othertype" ${custom ? '' : 'hidden'}><span>Welk document?</span><input name="other" value="${custom ? esc(d.type) : ''}" placeholder="bv. Kweekverklaring"></label>
         <label class="field"><span>Datum</span><input name="date" type="date" value="${esc(d.date)}"></label>
         <label class="field"><span>Omschrijving</span><input name="description" value="${esc(d.description)}" placeholder="bv. nummer of uitgever"></label>
       </div>
@@ -300,10 +307,10 @@ function docSheet(b, d) {
         <div class="hint" id="fname" style="padding-top:8px">${d.file ? '' : 'Nog geen bestand gekozen'}</div>
       </div>
       ${isNew ? '' : `<button type="button" class="btn danger" data-del>${I.trash} Document verwijderen</button>`}
-      <datalist id="doctypes">${DOC_TYPES.map(t => `<option value="${t}">`).join('')}</datalist>
     </form>`, (sh, close) => {
     const f = $('#df', sh);
     $('[data-x]', sh).onclick = close;
+    f.type.onchange = () => { $('#othertype', sh).hidden = f.type.value !== '__andere'; if (f.type.value === '__andere') f.other.focus(); };
     const pick = async e => {
       try { picked = await Files.prepare(e.target.files[0]); $('#fname', sh).textContent = picked ? `Gekozen: ${picked.name}` : ''; }
       catch (err) { toast(err.message); }
@@ -315,15 +322,15 @@ function docSheet(b, d) {
       const btn = $('[data-ok]', sh); btn.disabled = true; btn.textContent = 'Bezig…';
       try {
         if (picked) { const old = d.file; d.file = await Files.put(picked.blob, picked.name); if (old) Files.remove(old); }
-        d.type = f.type.value.trim() || 'Document'; d.date = f.date.value; d.description = f.description.value.trim();
-        await DB.saveItem(d); close(); toast('Document bewaard'); render();
+        d.type = f.type.value === '__andere' ? (f.other.value.trim() || 'Document') : f.type.value; d.date = f.date.value; d.description = f.description.value.trim();
+        await DB.saveItem(d); close(); toast('Document bewaard'); after();
       } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Bewaar'; }
     };
     const dl = $('[data-del]', sh);
     if (dl) dl.onclick = async () => {
       close();
       if (await confirmSheet('Document verwijderen?', 'Het bestand wordt definitief gewist.', 'Verwijderen')) {
-        if (d.file) await Files.remove(d.file); await DB.deleteItem(d.id); toast('Verwijderd'); render();
+        if (d.file) await Files.remove(d.file); await DB.deleteItem(d.id); toast('Verwijderd'); after();
       }
     };
   });
@@ -364,7 +371,7 @@ function viewEdit(id) {
       <label>${b.photo ? 'Foto wijzigen' : 'Foto kiezen'}<input type="file" accept="image/*" hidden id="file"></label></div>
     <div class="group"><h3>Vogel</h3>
       ${f('name', 'Naam *', 'text', 'required autocapitalize="words"')}
-      ${f('species', 'Soort', 'text', 'list="species-list" placeholder="bv. Woestijnbuizerd"')}
+      <div class="field sug-wrap"><span>Soort</span><input name="species" value="${esc(b.species ?? '')}" placeholder="begin te typen, bv. Woe…" autocomplete="off" autocapitalize="sentences"><div class="suggest" id="sugg" hidden></div></div>
       ${f('latin', 'Latijnse naam', 'text', 'placeholder="bv. Parabuteo unicinctus"')}
       <div class="field"><span>Geslacht</span><div class="seg" id="sex">${Object.entries({ f: 'Wijfje', m: 'Tarsel', u: 'Onbekend' }).map(([k, v]) => `<button type="button" data-v="${k}" class="${b.sex === k ? 'on' : ''}">${v}</button>`).join('')}</div></div>
       <div class="two">${f('birthDate', 'Geboortedatum', 'date')}${f('transferDate', 'Datum overdracht', 'date')}</div>
@@ -377,10 +384,10 @@ function viewEdit(id) {
       ${f('ring', 'Ring-/chipnummer')}${f('origin', 'Herkomst / kweker', 'text', 'list="contacts-list" placeholder="naam, adres, land – of Eigen Kweek"')}${f('cites', 'CITES- / registratienummer')}
       <div class="field"><span>Bijlage CITES (Verordening 338/97)</span><div class="seg" id="annex">${['A', 'B', ''].map(k => `<button type="button" data-v="${k}" class="${(b.annex || '') === k ? 'on' : ''}">${k ? 'Bijlage ' + k : 'Onbekend'}</button>`).join('')}</div></div>
     </div>
+    <div class="group"><h3>Documenten</h3><div id="docs">${isNew ? '<div class="row"><span class="k">Documenten toevoegen kan na het bewaren van de nieuwe vogel.</span></div>' : docsHTML(b.id, true)}</div></div>
     <div class="group"><h3>Notities</h3><label class="field"><textarea name="notes" rows="4" placeholder="Karakter, training, gezondheid…">${esc(b.notes || '')}</textarea></label></div>
     ${isNew ? '<p class="hint" style="padding:0 6px">Na het bewaren maakt de app een regel klaar voor het <b>register van binnenkomst</b>, die je nakijkt en bevestigt.</p>' : ''}
     <div class="btn-row"><button class="btn primary leather" type="submit">Bewaren</button></div>
-    <datalist id="species-list">${SPECIES.map(s => `<option value="${s[0]}">`).join('')}</datalist>
     ${contactsDatalist()}
   </form></main>`;
   const form = $('#f');
@@ -389,11 +396,38 @@ function viewEdit(id) {
     try { b.photo = await readImage(file); $('#ph').innerHTML = `<img src="${b.photo}">`; }
     catch (err) { toast(err.message); }
   };
+  const bindDocs = () => {
+    if (isNew) return;
+    const bird = DB.bird(b.id);
+    const redraw = () => { $('#docs').innerHTML = docsHTML(b.id, true); bindDocs(); };
+    $('#adddoc').onclick = () => docSheet(bird, null, redraw);
+    $$('#docs [data-doc]').forEach(x => x.onclick = () => docSheet(bird, DB.item(x.dataset.doc), redraw));
+  };
+  bindDocs();
   $$('#sex button').forEach(btn => btn.onclick = () => { b.sex = btn.dataset.v; $$('#sex button').forEach(x => x.classList.toggle('on', x === btn)); });
   $$('#annex button').forEach(btn => btn.onclick = () => { b.annex = btn.dataset.v; $$('#annex button').forEach(x => x.classList.toggle('on', x === btn)); });
+  // suggesties bij het typen: eerst soorten die zo beginnen, dan soorten met een woord dat zo begint
+  const sugg = $('#sugg');
+  const showSugg = () => {
+    const q = form.species.value.trim().toLowerCase();
+    if (!q) { sugg.hidden = true; return; }
+    const starts = SPECIES.filter(s => s[0].toLowerCase().startsWith(q));
+    const words = SPECIES.filter(s => !starts.includes(s) && s[0].toLowerCase().split(/[\s×-]+/).some(w => w.startsWith(q)));
+    const list = [...starts, ...words];
+    if (!list.length || (list.length === 1 && list[0][0].toLowerCase() === q)) { sugg.hidden = true; return; }
+    sugg.innerHTML = list.map(s => `<button type="button" data-sp="${esc(s[0])}"><b>${esc(s[0])}</b><i>${esc(s[1])}</i></button>`).join('');
+    sugg.hidden = false;
+    $$('[data-sp]', sugg).forEach(x => {
+      x.onmousedown = e => e.preventDefault();
+      x.onclick = () => { const m = SPECIES.find(s => s[0] === x.dataset.sp); form.species.value = m[0]; form.latin.value = m[1]; sugg.hidden = true; };
+    });
+  };
+  form.species.addEventListener('input', showSugg);
+  form.species.addEventListener('focus', showSugg);
+  form.species.addEventListener('blur', () => setTimeout(() => { sugg.hidden = true; }, 150));
   form.species.addEventListener('change', () => {
     const m = SPECIES.find(s => s[0].toLowerCase() === form.species.value.trim().toLowerCase());
-    if (m && !form.latin.value) form.latin.value = m[1];
+    if (m) { form.species.value = m[0]; form.latin.value = m[1]; }
   });
   const save = async e => {
     e && e.preventDefault();
@@ -413,6 +447,9 @@ function viewEdit(id) {
     toast('Bewaard'); go(`#/vogel/${b.id}/gegevens`, true);
   };
   form.onsubmit = save; $('#save').onclick = save;
+  const snap = () => JSON.stringify([[...new FormData(form)].filter(([k]) => k !== 'species' || true), b.sex, b.annex || '', (b.photo || '').length]);
+  const start = snap();
+  state.guard = () => snap() !== start;
 }
 
 /* ================= gewicht ================= */
@@ -685,13 +722,24 @@ function weatherPlain(x) {
   return [wmo(x.code)[2], t, x.wind != null ? `${Math.round(x.wind)} km/u ${dirName(x.dir)}`.trim() : ''].filter(Boolean).join(', ');
 }
 /* ================= species list ================= */
+// Roofvogels en uilen die regelmatig in de valkerij voorkomen (Nederlandse naam, Latijnse naam), alfabetisch
 const SPECIES = [
-  ['Woestijnbuizerd', 'Parabuteo unicinctus'], ['Slechtvalk', 'Falco peregrinus'], ['Sakervalk', 'Falco cherrug'],
-  ['Giervalk', 'Falco rusticolus'], ['Lannervalk', 'Falco biarmicus'], ['Prairievalk', 'Falco mexicanus'],
-  ['Torenvalk', 'Falco tinnunculus'], ['Smelleken', 'Falco columbarius'], ['Boomvalk', 'Falco subbuteo'],
-  ['Amerikaanse torenvalk', 'Falco sparverius'], ['Havik', 'Accipiter gentilis'], ['Sperwer', 'Accipiter nisus'],
-  ['Roodstaartbuizerd', 'Buteo jamaicensis'], ['Buizerd', 'Buteo buteo'], ['Steenarend', 'Aquila chrysaetos'],
-  ['Oehoe', 'Bubo bubo'], ['Bengaalse oehoe', 'Bubo bengalensis'], ['Kerkuil', 'Tyto alba'], ['Bosuil', 'Strix aluco'],
-  ['Steenuil', 'Athene noctua'], ['Sneeuwuil', 'Bubo scandiacus'], ['Ransuil', 'Asio otus'],
-];
+  ['Afrikaanse oehoe', 'Bubo africanus'], ['Canadese oehoe', 'Bubo virginianus'], ['Amerikaanse torenvalk', 'Falco sparverius'],
+  ['Amerikaanse zeearend', 'Haliaeetus leucocephalus'], ['Aplomadovalk', 'Falco femoralis'], ['Arendbuizerd', 'Buteo rufinus'],
+  ['Augurbuizerd', 'Buteo augur'], ['Barbarijse valk', 'Falco pelegrinoides'], ['Bateleur', 'Terathopius ecaudatus'],
+  ['Bengaalse oehoe', 'Bubo bengalensis'], ['Boomvalk', 'Falco subbuteo'], ['Bosuil', 'Strix aluco'], ['Briluil', 'Pulsatrix perspicillata'],
+  ['Europese buizerd', 'Buteo buteo'], ['Coopers havik', 'Accipiter cooperii'], ['Dwergooruil', 'Otus scops'], ['Dwerguil', 'Glaucidium passerinum'],
+  ['Gestreepte bosuil', 'Strix varia'], ['Giervalk', 'Falco rusticolus'], ['Havik', 'Accipiter gentilis'], ['Havikarend', 'Aquila fasciata'],
+  ['Holenuil', 'Athene cunicularia'], ['Hybride valk', 'Falco hybrid'],
+  ['Kaapse oehoe', 'Bubo capensis'], ['Kaffers arend', 'Aquila verreauxii'], ['Keizerarend', 'Aquila heliaca'], ['Kerkuil', 'Tyto alba'],
+  ['Koningsbuizerd', 'Buteo regalis'], ['Kuifcaracara', 'Caracara plancus'], ['Laggarvalk', 'Falco jugger'], ['Lannervalk', 'Falco biarmicus'],
+  ['Laplanduil', 'Strix nebulosa'], ['Melkuil', 'Bubo lacteus'], ['Europese oehoe', 'Bubo bubo'], ['Oeraluil', 'Strix uralensis'],
+  ['Prairievalk', 'Falco mexicanus'], ['Ransuil', 'Asio otus'], ['Rode wouw', 'Milvus milvus'], ['Roodhalsvalk', 'Falco chicquera'],
+  ['Roodstaartbuizerd', 'Buteo jamaicensis'], ['Ruigpootbuizerd', 'Buteo lagopus'], ['Ruigpootuil', 'Aegolius funereus'],
+  ['Sakervalk', 'Falco cherrug'], ['Slechtvalk', 'Falco peregrinus'], ['Smelleken', 'Falco columbarius'], ['Sneeuwuil', 'Bubo scandiacus'],
+  ['Sperwer', 'Accipiter nisus'], ['Sperweruil', 'Surnia ulula'], ['Steenarend', 'Aquila chrysaetos'], ['Steenuil', 'Athene noctua'],
+  ['Steppearend', 'Aquila nipalensis'], ['Europese torenvalk', 'Falco tinnunculus'], ['Velduil', 'Asio flammeus'], ['Wigstaartarend', 'Aquila audax'],
+  ['Witwangooruil', 'Ptilopsis leucotis'], ['Woestijnbuizerd', 'Parabuteo unicinctus'], ['Europese zeearend', 'Haliaeetus albicilla'], ['Afrikaanse zeearend', 'Haliaeetus vocifer'],
+  ['Zwarte sperwer', 'Accipiter melanoleucus'], ['Zwarte wouw', 'Milvus migrans'], ['Chiliarend', 'Geranoaetus melanoleucus'],
+].sort((a, b) => a[0].localeCompare(b[0], 'nl'));
 

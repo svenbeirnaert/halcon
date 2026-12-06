@@ -1,7 +1,7 @@
 /* Valkerij Halcón – kern: hulpfuncties, opslag, synchronisatie, bestanden, weer, ui-bouwstenen.
    Versie 2. Geen build nodig. */
 'use strict';
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.4';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
@@ -41,6 +41,7 @@ const SEX = { f: 'Wijfje', m: 'Tarsel (man)', u: 'Onbekend' };
 /* ================= icons ================= */
 const svgI = (d, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
+  home: svgI('<path d="M3 11l9-7.5 9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>', 2.1),
   back: svgI('<path d="M15 18l-6-6 6-6"/>', 2.4),
   chev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   chevL: svgI('<path d="M15 6l-6 6 6 6"/>', 2.4),
@@ -405,9 +406,10 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2600);
 }
 function topbar(title, { back = '#/', right = '' } = {}) {
+  const home = back && back !== '#/' ? `<a class="iconbtn" href="#/" aria-label="Naar de startpagina">${I.home}</a>` : '';
   return `<header class="topbar leather">
-    ${back ? `<a class="iconbtn" href="${back}" aria-label="Terug">${I.back}</a>` : '<span class="spacer"></span>'}
-    <h1>${esc(title)}</h1>${right || '<span class="spacer"></span>'}<div class="stitch"></div></header>`;
+    <div class="tb-side">${back ? `<a class="iconbtn" href="${back}" aria-label="Terug">${I.back}</a>` : ''}${home}</div>
+    <h1>${esc(title)}</h1><div class="tb-side right">${right}</div><div class="stitch"></div></header>`;
 }
 function photoSrc(b) { return b && b.photo ? b.photo : 'icons/placeholder.png'; }
 
@@ -421,13 +423,13 @@ function openSheet(html, onMount) {
   onMount && onMount(sh, close);
   return close;
 }
-function confirmSheet(title, text, okLabel, danger = true) {
+function confirmSheet(title, text, okLabel, danger = true, noLabel = 'Annuleren') {
   return new Promise(res => {
     let done = false;
     openSheet(`<div class="sh"><h2>${esc(title)}</h2></div>
       <p style="margin:0 4px 6px;color:var(--muted);line-height:1.45">${esc(text)}</p>
       <div class="btn-row"><button class="btn ${danger ? 'danger' : 'primary leather'}" data-ok>${esc(okLabel)}</button>
-      <button class="btn secondary" data-no>Annuleren</button></div>`, (sh, c) => {
+      <button class="btn secondary" data-no>${esc(noLabel)}</button></div>`, (sh, c) => {
       $('[data-ok]', sh).onclick = () => { done = true; c(); res(true); };
       $('[data-no]', sh).onclick = () => { done = true; c(); res(false); };
     });

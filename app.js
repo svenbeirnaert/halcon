@@ -131,7 +131,22 @@ async function seedDemo() {
 }
 
 /* ================= router ================= */
-function go(hash, replace) { replace ? location.replace(hash) : (location.hash = hash); if (location.hash === hash) render(); }
+function go(hash, replace) {
+  // navigatie door de app zelf (bv. na bewaren): geen waarschuwing
+  if (location.hash !== hash) state.skipGuard = true;
+  replace ? location.replace(hash) : (location.hash = hash); if (location.hash === hash) render();
+}
+/* ---------- waarschuwing bij niet-bewaarde wijzigingen ---------- */
+const isDirty = () => !!(state.guard && state.guard());
+const askLeave = () => confirmSheet('Wijzigingen niet bewaard', 'Je hebt iets gewijzigd maar nog niet bewaard. Wil je deze pagina verlaten zonder te bewaren?', 'Niet bewaren', true, 'Verder bewerken');
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a || a.closest('.sheet') || !isDirty()) return;
+  e.preventDefault(); e.stopPropagation();
+  askLeave().then(ok => { if (ok) { state.guard = null; state.skipGuard = true; location.hash = a.getAttribute('href'); } });
+}, true);
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+let lastHash = location.hash;
 function render(keepScroll) {
   if (Sync.enabled && !Sync.user) { $('#sheet-root').innerHTML = ''; return viewLogin(); }
   const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
@@ -139,6 +154,9 @@ function render(keepScroll) {
   const y = scrollY;
   $('#sheet-root').innerHTML = '';
   if (h[0] !== 'nieuw' && h[0] !== 'register') state.fromRegIn = null;
+  state.guard = null;
+  if (h[0] !== 'aankoop') state.pd = null;
+  if (h[0] !== 'register') state.rd = null;
   route(h, query);
   window.scrollTo(0, keepScroll === true ? y : 0);
 }
@@ -171,7 +189,15 @@ function route(h, query) {
   }
   viewHome();
 }
-window.addEventListener('hashchange', () => render());
+window.addEventListener('hashchange', () => {
+  if (!state.skipGuard && isDirty()) {
+    const target = location.hash;
+    history.replaceState(null, '', lastHash || '#/');
+    askLeave().then(ok => { if (ok) { state.guard = null; state.skipGuard = true; location.hash = target; } });
+    return;
+  }
+  state.skipGuard = false; lastHash = location.hash; render();
+});
 
 function viewLogin() {
   app.innerHTML = `<section class="hero-home leather" style="padding-bottom:30px"><img src="icons/logo-light.png" alt="Valkerij Halcón"><div class="stitch"></div></section>

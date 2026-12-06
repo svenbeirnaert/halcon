@@ -312,6 +312,8 @@ function viewPurchase(id) {
       }
     };
   };
+  const start = JSON.stringify(p);
+  state.guard = () => !!picked || JSON.stringify(p) !== start;
   draw();
 }
 
