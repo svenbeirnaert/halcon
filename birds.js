@@ -97,7 +97,7 @@ function viewHome() {
   const pendingReg = DB.items.filter(x => (x.kind === 'regin' || x.kind === 'regout') && x.status === 'pending').length;
   const today = todayISO();
   const fedToday = birds.filter(b => DB.item(feedId(today, b.id))).length;
-  const txCount = DB.list('tx').length;
+  const weighedToday = birds.filter(b => DB.weightsOf(b.id).some(w => w.date === today)).length;
   const tile = (href, ic, cls, title, sub, badge) => `<a class="home-tile" href="${href}">
       ${badge ? `<span class="badge">${badge}</span>` : ''}
       <div class="hic ${cls}">${ic}</div><b>${title}</b><span>${sub}</span></a>`;
@@ -112,7 +112,7 @@ function viewHome() {
         ${tile('#/vogels', I.bird, 'c1', 'Vogels', birds.length ? `${birds.length} ${birds.length === 1 ? 'vogel' : 'vogels'} · gewicht, gegevens` : 'Eerste vogel toevoegen')}
         ${tile('#/voeding', I.bowl, 'c2', 'Voeding', birds.length ? (fedToday === birds.length ? 'Vandaag ingevuld ✓' : `Vandaag: ${fedToday}/${birds.length} ingevuld`) : 'Dagboek, kosten, voorraad')}
         ${tile('#/inventaris', I.book, 'c3', 'Inventaris', 'Registers binnenkomst & vertrek', pendingReg ? `${pendingReg} te bevestigen` : '')}
-        ${tile('#/zenders', I.antenna, 'c4', 'Zenders', txCount ? `${txCount} ${txCount === 1 ? 'zender' : 'zenders'}` : 'Telemetrie')}
+        ${tile('#/gewicht', I.weigh, 'c4', 'Gewicht', birds.length ? (weighedToday === birds.length ? 'Vandaag gewogen ✓' : `Vandaag: ${weighedToday}/${birds.length} gewogen`) : 'Vogels wegen')}
       </div>
       ${birds.length ? `<div class="section-title" style="margin-top:22px">Laatste gewichten</div>
         <div class="mini-list">${birds.map(b => { const { last, prev } = latest(b.id); const z = last && zoneStatus(b, last.grams);
@@ -124,15 +124,17 @@ function viewHome() {
 
 function homeMenu() {
   const archivedCount = DB.birds.filter(b => b.archived).length;
+  const txCount = DB.list('tx').length;
   openSheet(`<div class="sh"><h2>Menu</h2><button data-x>Sluit</button></div>
     <div class="group">
+      <a class="menu-item" href="#/zenders">${I.antenna} Zenders${txCount ? ` (${txCount})` : ''}</a>
       <a class="menu-item" href="#/archief">${I.archive} Archief${archivedCount ? ` (${archivedCount})` : ''}</a>
       <button class="menu-item" data-exp>${I.download} Back-up maken</button>
       <label class="menu-item">${I.upload} Back-up terugzetten<input type="file" accept=".json,application/json" hidden data-imp></label>
     </div>
     ${Sync.user ? `<div class="group"><button class="menu-item" data-sync>${I.restore} Nu synchroniseren</button><button class="menu-item" data-out>${I.upload} Afmelden</button></div>` : ''}
     ${!Sync.enabled && !DB.birds.length ? `<div class="group"><button class="menu-item" data-demo>${I.bird} Voorbeeldgegevens laden</button></div>` : ''}
-    <p class="hint" style="text-align:center">${esc(Sync.label())}${Sync.user ? `<br>${esc(Sync.user.email)}` : ''}<br>Valkerij Halcón · versie ${APP_VERSION}</p>`, (sh, close) => {
+    <p class="hint" style="text-align:center">${esc(Sync.label())}${Sync.user ? `<br>${esc(Sync.user.email)}` : ''}<br>Valkerij Halcón · versie ${APP_VERSION}<br>Gemaakt door Sven Beirnaert met hulp van Claude AI</p>`, (sh, close) => {
     const sy = $('[data-sync]', sh); if (sy) sy.onclick = async () => { close(); await Sync.run(); toast(Sync.status === 'ok' ? 'Gesynchroniseerd' : Sync.label()); };
     const so = $('[data-out]', sh); if (so) so.onclick = async () => { close(); if (await confirmSheet('Afmelden?', 'Je gegevens blijven online bewaard. Op dit toestel worden ze gewist tot je opnieuw aanmeldt.', 'Afmelden', false)) { await Sync.signOut(); render(); } };
     const dm = $('[data-demo]', sh); if (dm) dm.onclick = async () => { close(); await seedDemo(); render(); };
@@ -457,7 +459,27 @@ function viewEdit(id) {
 
 /* ================= gewicht ================= */
 const RANGES = { '1m': ['1 mnd', 30], '3m': ['3 mnd', 91], '1j': ['1 jaar', 365], 'all': ['Alles', null] };
-function viewWeights(id) {
+/** alle vogels onder elkaar: tik op een vogel om meteen een meting in te geven */
+function viewWeighIn() {
+  const birds = activeBirds(), today = todayISO();
+  app.innerHTML = topbar('Gewicht', { back: '#/' }) + `<main>
+    ${birds.length ? `<p class="hint" style="padding:0 4px 12px">Tik op een vogel om een meting in te geven.</p>
+      <div class="weigh-list">${birds.map(b => {
+        const { last, prev } = latest(b.id), z = last && zoneStatus(b, last.grams);
+        return `<div class="weigh-card"><button class="wc-main" data-w="${b.id}" aria-label="Nieuwe meting voor ${esc(b.name)}">
+            <img src="${photoSrc(b)}" alt="">
+            <span class="wc-t"><b>${esc(b.name)}</b>
+              ${last ? `<span class="wc-g"><strong>${fmtNum(last.grams)} g</strong>${deltaHTML(last, prev)}</span>
+              <span class="wc-s">${last.date === today ? `<span class="pill ok">${I.check} vandaag gewogen</span>` : relDay(last.date)}${z ? `<span class="zone-dot ${z.cls}">${z.label}</span>` : ''}</span>`
+              : '<span class="wc-s">Nog geen metingen</span>'}</span>
+            <span class="wc-add">${I.plus}</span></button>
+          <a class="wc-chart" href="#/vogel/${b.id}/gewicht?van=gewicht" aria-label="Grafiek en metingen van ${esc(b.name)}">${I.scale}</a></div>`;
+      }).join('')}</div>`
+      : `<div class="empty"><h2>Nog geen vogels</h2><p>Voeg eerst een vogel toe bij <b>Vogels</b>.</p></div>`}
+  </main>`;
+  $$('[data-w]').forEach(x => x.onclick = () => weightSheet(DB.bird(x.dataset.w)));
+}
+function viewWeights(id, back = `#/vogel/${id}`) {
   const b = DB.bird(id); if (!b) return go('#/vogels');
   const all = DB.weightsOf(id);
   const days = RANGES[state.range][1];
@@ -480,7 +502,7 @@ function viewWeights(id) {
     </button>`;
   }
   if (curMonth) list += '</div>';
-  app.innerHTML = topbar(`Gewicht · ${b.name}`, { back: `#/vogel/${id}` }) + `<main>
+  app.innerHTML = topbar(`Gewicht · ${b.name}`, { back }) + `<main>
     <div class="chart-card">
       <div class="chart-head"><div><div class="lbl">Laatste meting${last ? ' · ' + relDay(last.date) : ''}</div>
         <div class="big">${last ? fmtNum(last.grams) : '–'} <small>g</small></div></div>
@@ -493,7 +515,7 @@ function viewWeights(id) {
       : `<div class="empty"><h2>Nog geen metingen</h2><p>Tik op <b>Meting</b> om het eerste gewicht in te geven.</p></div>`}
   </main>
   ${b.archived ? '' : `<button class="fab leather" id="add">${I.plus} Meting</button>`}`;
-  $$('[data-r]').forEach(btn => btn.onclick = () => { state.range = btn.dataset.r; viewWeights(id); });
+  $$('[data-r]').forEach(btn => btn.onclick = () => { state.range = btn.dataset.r; viewWeights(id, back); });
   const add = $('#add'); if (add) add.onclick = () => weightSheet(b);
   $$('.m').forEach(m => m.onclick = () => weightSheet(b, DB.weights.find(w => w.id === m.dataset.id)));
   const svg = $('#cw svg'), tip = $('#tip');
@@ -518,7 +540,7 @@ function weightSheet(b, w) {
   const isNew = !w;
   w = w ? { ...w } : { id: uid(), birdId: b.id, date: todayISO(), grams: '', note: '', createdAt: Date.now() };
   const { last } = latest(b.id);
-  openSheet(`<div class="sh"><button data-x>Annuleer</button><h2>${isNew ? 'Nieuwe meting' : 'Meting'}</h2><button data-ok style="font-weight:700">Bewaar</button></div>
+  openSheet(`<div class="sh"><button data-x>Annuleer</button><h2>${isNew ? `Meting · ${esc(b.name)}` : 'Meting'}</h2><button data-ok style="font-weight:700">Bewaar</button></div>
     <form class="form" id="wf" autocomplete="off">
       <div class="group">
         <div class="bigweight"><input name="grams" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="${last ? last.grams : '0'}" value="${w.grams}"><span>g</span></div>

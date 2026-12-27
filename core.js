@@ -1,7 +1,7 @@
 /* Valkerij Halcón – kern: hulpfuncties, opslag, synchronisatie, bestanden, weer, ui-bouwstenen.
    Versie 2. Geen build nodig. */
 'use strict';
-const APP_VERSION = '2.0.7';
+const APP_VERSION = '2.1.0';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
@@ -60,6 +60,7 @@ const I = {
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   info: svgI('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
   scale: svgI('<path d="M3 17l5-6 4 3 5-7 4 4"/><path d="M3 21h18"/>'),
+  weigh: svgI('<path d="M3.5 3.5h17c-.4 2.6-2 4.2-4.5 4.2h-8c-2.5 0-4.1-1.6-4.5-4.2z"/><path d="M12 7.7v2.3"/><path d="M7 10h10a1.5 1.5 0 0 1 1.5 1.3l1.2 7.5a1.5 1.5 0 0 1-1.5 1.7H5.8a1.5 1.5 0 0 1-1.5-1.7l1.2-7.5A1.5 1.5 0 0 1 7 10z"/><circle cx="12" cy="15.3" r="2.9"/><path d="M12 15.3l1.2-1.3"/>', 1.8),
   pdf: svgI('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/>'),
   edit: svgI('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   camera: svgI('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', 1.8),

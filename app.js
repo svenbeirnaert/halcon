@@ -169,7 +169,7 @@ function route(h, query) {
       if (!h[1]) return viewBirds();
       if (h[2] === 'gegevens') return viewInfo(h[1]);
       if (h[2] === 'bewerk') return viewEdit(h[1]);
-      if (h[2] === 'gewicht') return viewWeights(h[1]);
+      if (h[2] === 'gewicht') return viewWeights(h[1], query.van === 'gewicht' ? '#/gewicht' : undefined);
       if (h[2] === 'rapport') return viewReport(h[1]);
       return viewHub(h[1]);
     case 'voeding':
@@ -185,6 +185,7 @@ function route(h, query) {
       if (h[1] === 'adresboek') return viewContacts();
       return viewRegister();
     case 'register': return viewRegLine(h[1]);
+    case 'gewicht': return viewWeighIn();
     case 'zenders': return viewTx();
   }
   viewHome();
