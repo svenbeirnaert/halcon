@@ -103,7 +103,7 @@ function viewHome() {
       <div class="hic ${cls}">${ic}</div><b>${title}</b><span>${sub}</span></a>`;
   app.innerHTML = `
     <section class="hero-home leather big">
-      <img src="icons/logo-light.png" alt="Valkerij Halcón">
+      ${Brand.html()}
       <div class="actions">${Sync.user ? `<span id="syncdot" class="syncdot ${Sync.status}"></span>` : ''}<button class="iconbtn" id="menu" aria-label="Menu">${I.more}</button></div>
       <div class="stitch"></div>
     </section>
@@ -114,12 +114,10 @@ function viewHome() {
         ${tile('#/inventaris', I.book, 'c3', 'Inventaris', 'Registers binnenkomst & vertrek', pendingReg ? `${pendingReg} te bevestigen` : '')}
         ${tile('#/gewicht', I.weigh, 'c4', 'Gewicht', birds.length ? (weighedToday === birds.length ? 'Vandaag gewogen ✓' : `Vandaag: ${weighedToday}/${birds.length} gewogen`) : 'Vogels wegen')}
       </div>
-      ${birds.length ? `<div class="section-title" style="margin-top:22px">Laatste gewichten</div>
-        <div class="mini-list">${birds.map(b => { const { last, prev } = latest(b.id); const z = last && zoneStatus(b, last.grams);
-          return `<a class="mini" href="#/vogel/${b.id}/gewicht"><img src="${photoSrc(b)}" alt=""><b>${esc(b.name)}</b>
-            <span class="mw">${last ? `${fmtNum(last.grams)} g` : '–'}</span>${z ? `<span class="zone-dot ${z.cls} only"></span>` : ''}<span class="when">${last ? relDay(last.date) : ''}</span></a>`; }).join('')}</div>` : ''}
+      ${HomeWeather.html()}
     </main>`;
   $('#menu').onclick = homeMenu;
+  HomeWeather.refresh();
 }
 
 function homeMenu() {
@@ -129,12 +127,13 @@ function homeMenu() {
     <div class="group">
       <a class="menu-item" href="#/zenders">${I.antenna} Zenders${txCount ? ` (${txCount})` : ''}</a>
       <a class="menu-item" href="#/archief">${I.archive} Archief${archivedCount ? ` (${archivedCount})` : ''}</a>
+      <a class="menu-item" href="#/instellingen">${I.gear} Instellingen</a>
       <button class="menu-item" data-exp>${I.download} Back-up maken</button>
       <label class="menu-item">${I.upload} Back-up terugzetten<input type="file" accept=".json,application/json" hidden data-imp></label>
     </div>
     ${Sync.user ? `<div class="group"><button class="menu-item" data-sync>${I.restore} Nu synchroniseren</button><button class="menu-item" data-out>${I.upload} Afmelden</button></div>` : ''}
     ${!Sync.enabled && !DB.birds.length ? `<div class="group"><button class="menu-item" data-demo>${I.bird} Voorbeeldgegevens laden</button></div>` : ''}
-    <p class="hint" style="text-align:center">${esc(Sync.label())}${Sync.user ? `<br>${esc(Sync.user.email)}` : ''}<br>Valkerij Halcón · versie ${APP_VERSION}<br>Gemaakt door Sven Beirnaert met hulp van Claude AI</p>`, (sh, close) => {
+    <p class="hint" style="text-align:center">${esc(Sync.label())}${Sync.user ? `<br>${esc(Sync.user.email)}` : ''}<br>${esc(Brand.name)} · versie ${APP_VERSION}<br>Gemaakt door Sven Beirnaert met hulp van Claude AI</p>`, (sh, close) => {
     const sy = $('[data-sync]', sh); if (sy) sy.onclick = async () => { close(); await Sync.run(); toast(Sync.status === 'ok' ? 'Gesynchroniseerd' : Sync.label()); };
     const so = $('[data-out]', sh); if (so) so.onclick = async () => { close(); if (await confirmSheet('Afmelden?', 'Je gegevens blijven online bewaard. Op dit toestel worden ze gewist tot je opnieuw aanmeldt.', 'Afmelden', false)) { await Sync.signOut(); render(); } };
     const dm = $('[data-demo]', sh); if (dm) dm.onclick = async () => { close(); await seedDemo(); render(); };
@@ -498,7 +497,7 @@ function viewWeights(id, back = `#/vogel/${id}`) {
       <div class="d"><b>${fmtLong(w.date)}</b>${p ? `<span>${deltaHTML(w, p)}</span>` : '<span>eerste meting</span>'}</div>
       ${w.note ? `<span class="badge-note" title="Opmerking">${I.note}</span>` : ''}
       <div class="g">${fmtNum(w.grams)} <small>g</small></div></div>
-      <div class="extra"><div class="feed wx">${w.weather ? esc(weatherText(w.weather)) : '<span class="muted">weer wordt opgehaald…</span>'}</div>${w.note ? `<div class="note">${I.note}<span>${esc(w.note)}</span></div>` : ''}</div>
+      <div class="extra"><div class="feed wx">${w.weather ? esc(weatherText(w.weather)) : `<span class="muted">${Brand.place ? 'weer wordt opgehaald…' : 'geen weerlocatie ingesteld'}</span>`}</div>${w.note ? `<div class="note">${I.note}<span>${esc(w.note)}</span></div>` : ''}</div>
     </button>`;
   }
   if (curMonth) list += '</div>';
@@ -549,7 +548,7 @@ function weightSheet(b, w) {
       </div>
       <div class="group">
         <label class="field"><span>Opmerking</span><textarea name="note" rows="3" placeholder="bv. goed gevlogen, wat nerveus, rui begonnen…">${esc(w.note || '')}</textarea></label>
-        <div class="hint wx" style="padding-top:8px">${w.weather ? 'Weer in ' + HOME.name + ': ' + esc(weatherText(w.weather)) : `Het weer in ${HOME.name} wordt automatisch toegevoegd.`}</div>
+        <div class="hint wx" style="padding-top:8px">${w.weather ? `Weer in ${esc(placeOf(w.weather))}: ${esc(weatherText(w.weather))}` : Brand.place ? `Het weer in ${esc(Brand.place.name)} wordt automatisch toegevoegd.` : 'Stel je weerlocatie in via menu > Instellingen om het weer automatisch toe te voegen.'}</div>
       </div>
       ${isNew ? '' : `<button type="button" class="btn danger" data-del>${I.trash} Meting verwijderen</button>`}
     </form>`, (sh, close) => {
@@ -621,12 +620,12 @@ async function makePDF(b, r) {
   const brown = [107, 66, 38], dark = [47, 33, 22], muted = [125, 106, 88], cream = [244, 234, 216], moss = [95, 116, 68], ochre = [194, 122, 31];
   const ws = DB.weightsOf(b.id);
   const inP = ws.filter(w => w.date >= r.from && w.date <= r.to);
-  const logo = await loadImg('icons/logo-light.png');
+  const drawLogo = await Brand.pdf(doc, M, 4, 22);
 
   const header = () => {
     doc.setFillColor(...brown); doc.rect(0, 0, PW, 30, 'F');
     doc.setFillColor(74, 44, 24); doc.rect(0, 28, PW, 2, 'F');
-    if (logo) { const h = 22, w = h * logo.width / logo.height; doc.addImage(logo.src, 'PNG', M, 4, w, h); }
+    drawLogo();
     doc.setTextColor(248, 236, 214); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
     doc.text('Vogelrapport', PW - M, 14, { align: 'right' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
@@ -636,7 +635,7 @@ async function makePDF(b, r) {
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
       doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(...muted);
-      doc.text(`Valkerij Halcón · gemaakt op ${fmtDate(todayISO())}`, M, PH - 8);
+      doc.text(`${Brand.name} · gemaakt op ${fmtDate(todayISO())}`, M, PH - 8);
       doc.text(`pagina ${i} / ${n}`, PW - M, PH - 8, { align: 'right' });
     }
   };
@@ -708,7 +707,8 @@ async function makePDF(b, r) {
   if (r.list && inP.length) {
     if (y > PH - 70) { doc.addPage(); header(); y = 40; }
     sec('Metingen');
-    const cols = [{ t: 'Datum', w: 30 }, { t: 'Gewicht', w: 20, a: 'right' }, { t: 'Verschil', w: 18, a: 'right' }, { t: 'Weer (Hamme)', w: 62 }, { t: 'Opmerking', w: 0 }];
+    const places = [...new Set(inP.filter(w => w.weather).map(w => placeOf(w.weather)))];
+    const cols = [{ t: 'Datum', w: 30 }, { t: 'Gewicht', w: 20, a: 'right' }, { t: 'Verschil', w: 18, a: 'right' }, { t: places.length === 1 && places[0] ? `Weer (${places[0]})` : 'Weer', w: 62 }, { t: 'Opmerking', w: 0 }];
     cols[4].w = PW - 2 * M - cols.slice(0, 4).reduce((a, c) => a + c.w, 0);
     const head = () => {
       doc.setFillColor(...brown); doc.rect(M, y, PW - 2 * M, 7.5, 'F');

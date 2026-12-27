@@ -71,6 +71,64 @@ async function importBackup(file) {
   } catch { toast('Dit is geen geldig back-upbestand'); }
 }
 
+/* ================= instellingen ================= */
+async function searchPlaces(q) {
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=nl&format=json`);
+  if (!r.ok) throw new Error('plaats ' + r.status);
+  return ((await r.json()).results || []).map(x => ({ name: x.name, lat: Math.round(x.latitude * 1e4) / 1e4, lon: Math.round(x.longitude * 1e4) / 1e4, info: [x.admin2 || x.admin1, x.country].filter(Boolean).join(', ') }));
+}
+function viewSettings() {
+  const s0 = DB.settings();
+  const n = { farmName: Brand.name, place: Brand.place, logo: s0.logo || '', logoPlate: !!s0.logoPlate };
+  const start = JSON.stringify(n);
+  app.innerHTML = topbar('Instellingen', { back: '#/' }) + `<main><form class="form" id="sf" autocomplete="off">
+    <div class="group"><h3>Naam van de valkerij</h3>
+      <label class="field"><input name="farmName" value="${esc(n.farmName)}" maxlength="60" aria-label="Naam van de valkerij" placeholder="bv. Valkerij De Slechtvalk"></label>
+      <div class="hint">Staat in het menu en onderaan de rapporten.</div></div>
+    <div class="group"><h3>Logo</h3><div id="logo"></div></div>
+    <div class="group"><h3>Weerlocatie</h3><div id="place"></div>
+      <div class="field place-find"><input id="pq" type="search" aria-label="Plaats zoeken" placeholder="Zoek je gemeente…" enterkeyhint="search"><button type="button" class="chip act" id="pz">${I.search} Zoek</button></div>
+      <div id="pr"></div>
+      <div class="hint" style="padding-top:8px">Voor het weer op de startpagina en bij nieuwe metingen. Het weer bij oudere metingen blijft zoals het was.</div></div>
+    <button class="btn primary leather" type="submit">Bewaar</button>
+    <p class="hint" style="text-align:center;margin-top:14px">${Sync.enabled ? 'Deze instellingen gelden op al je toestellen.' : 'Deze instellingen gelden op dit toestel.'}</p>
+  </form></main>`;
+  const f = $('#sf');
+  const drawLogo = () => {
+    const src = n.logo || Brand.def.logo;
+    $('#logo').innerHTML = `<div class="logo-prev leather">${src ? `<img src="${src}" alt="Logo" class="${n.logo && n.logoPlate ? 'plate' : ''}">` : `<div class="brand-name">${esc(f.farmName.value || 'Mijn valkerij')}</div>`}</div>
+      ${n.logo ? `<button type="button" class="check ${n.logoPlate ? 'on' : ''}" id="lp"><span class="box">${I.check}</span><div><b>Licht vlak achter het logo</b><span>Nodig als je logo donker is of geen doorzichtige achtergrond heeft.</span></div></button>` : ''}
+      <label class="menu-item small">${I.upload} ${n.logo ? 'Ander logo kiezen' : 'Eigen logo kiezen'}<input type="file" accept="image/*" hidden id="lf"></label>
+      ${n.logo ? `<button type="button" class="menu-item small" id="lx">${I.trash} Eigen logo verwijderen</button>` : ''}
+      ${src ? '' : '<div class="hint">Zonder logo toont de app de naam van je valkerij.</div>'}`;
+    const lp = $('#lp'); if (lp) lp.onclick = () => { n.logoPlate = !n.logoPlate; drawLogo(); };
+    const lx = $('#lx'); if (lx) lx.onclick = () => { n.logo = ''; n.logoPlate = false; drawLogo(); };
+    $('#lf').onchange = async e => { try { const r = await readLogo(e.target.files[0]); n.logo = r.src; n.logoPlate = r.plate; drawLogo(); } catch (err) { toast(err.message); } };
+  };
+  const drawPlace = () => { $('#place').innerHTML = `<div class="place-now">${I.pin}<div><b>${n.place ? esc(n.place.name) : 'Nog niet ingesteld'}</b>${n.place && n.place.info ? `<span>${esc(n.place.info)}</span>` : ''}</div></div>`; };
+  drawLogo(); drawPlace();
+  f.farmName.oninput = () => { if (!n.logo && !Brand.def.logo) $('.brand-name', f).textContent = f.farmName.value || 'Mijn valkerij'; };
+  const find = async () => {
+    const q = $('#pq').value.trim(), out = $('#pr'); if (q.length < 2) return;
+    out.innerHTML = '<div class="hint">Zoeken…</div>';
+    try {
+      const list = await searchPlaces(q);
+      out.innerHTML = list.length ? list.map((p, i) => `<button type="button" class="menu-item small" data-p="${i}">${I.pin}<span>${esc(p.name)} <small class="muted">${esc(p.info)}</small></span></button>`).join('') : '<div class="hint">Geen plaats gevonden. Controleer de schrijfwijze.</div>';
+      $$('[data-p]', out).forEach(b => b.onclick = () => { n.place = list[+b.dataset.p]; out.innerHTML = ''; $('#pq').value = ''; drawPlace(); });
+    } catch { out.innerHTML = '<div class="hint">Zoeken lukt niet. Ben je online?</div>'; }
+  };
+  $('#pz').onclick = find;
+  $('#pq').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
+  state.guard = () => JSON.stringify({ ...n, farmName: f.farmName.value.trim() }) !== start;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const s = DB.settings(); s.farmName = f.farmName.value.trim();
+    if (n.place) s.place = n.place;
+    if (n.logo) { s.logo = n.logo; s.logoPlate = n.logoPlate; } else { delete s.logo; delete s.logoPlate; }
+    await DB.saveSettings(s); state.guard = null; toast('Instellingen bewaard'); go('#/', true); Weather.fill();
+  };
+}
+
 /* ================= omzetting van versie 1 ================= */
 async function migrate() {
   // Records van een nieuw soort die een toestel met versie 1 per vergissing bij de metingen of vogels zette: terugzetten
@@ -186,6 +244,7 @@ function route(h, query) {
       return viewRegister();
     case 'register': return viewRegLine(h[1]);
     case 'gewicht': return viewWeighIn();
+    case 'instellingen': return viewSettings();
     case 'zenders': return viewTx();
   }
   viewHome();
@@ -201,7 +260,7 @@ window.addEventListener('hashchange', () => {
 });
 
 function viewLogin() {
-  app.innerHTML = `<section class="hero-home leather" style="padding-bottom:30px"><img src="icons/logo-light.png" alt="Valkerij Halcón"><div class="stitch"></div></section>
+  app.innerHTML = `<section class="hero-home leather" style="padding-bottom:30px">${Brand.html()}<div class="stitch"></div></section>
   <main><form class="form" id="lf" autocomplete="on">
     <div class="section-title">Aanmelden</div>
     <div class="group">
@@ -231,7 +290,7 @@ function startSyncLoop() {
   setInterval(() => Sync.run(), 60000);
   window.addEventListener('online', () => Sync.run());
   window.addEventListener('offline', () => Sync.setStatus('offline'));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.run(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Sync.run(); if ($('#hw')) HomeWeather.refresh(); } });
   Sync.sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { Sync.user = null; render(); } });
 }
 

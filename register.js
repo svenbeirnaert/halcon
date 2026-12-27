@@ -288,7 +288,7 @@ async function registerPDF(which, holder, from, to) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   const PW = 297, PH = 210, M = 12;
   const brown = [107, 66, 38], dark = [47, 33, 22], muted = [125, 106, 88], cream = [248, 236, 214];
-  const logo = await loadImg('icons/logo-light.png');
+  const drawLogo = await Brand.pdf(doc, M, 3, 18);
   const printed = fmtD(todayISO());
   const kinds = which === 'both' ? ['regin', 'regout'] : [which];
   const COLS = {
@@ -298,7 +298,7 @@ async function registerPDF(which, holder, from, to) {
   const header = kind => {
     doc.setFillColor(...brown); doc.rect(0, 0, PW, 24, 'F');
     doc.setFillColor(74, 44, 24); doc.rect(0, 22.5, PW, 1.5, 'F');
-    if (logo) { const h = 18, w = h * logo.width / logo.height; doc.addImage(logo.src, 'PNG', M, 3, w, h); }
+    drawLogo();
     doc.setTextColor(...cream);
     const lines = [holder.name, holder.company, ...holder.address.split(/\n/)].map(s => (s || '').trim()).filter(Boolean);
     let ty = 7.5;

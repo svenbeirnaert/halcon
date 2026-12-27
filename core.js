@@ -1,7 +1,7 @@
 /* Valkerij Halcón – kern: hulpfuncties, opslag, synchronisatie, bestanden, weer, ui-bouwstenen.
    Versie 2. Geen build nodig. */
 'use strict';
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
@@ -61,6 +61,8 @@ const I = {
   info: svgI('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
   scale: svgI('<path d="M3 17l5-6 4 3 5-7 4 4"/><path d="M3 21h18"/>'),
   weigh: svgI('<path d="M3.5 3.5h17c-.4 2.6-2 4.2-4.5 4.2h-8c-2.5 0-4.1-1.6-4.5-4.2z"/><path d="M12 7.7v2.3"/><path d="M7 10h10a1.5 1.5 0 0 1 1.5 1.3l1.2 7.5a1.5 1.5 0 0 1-1.5 1.7H5.8a1.5 1.5 0 0 1-1.5-1.7l1.2-7.5A1.5 1.5 0 0 1 7 10z"/><circle cx="12" cy="15.3" r="2.9"/><path d="M12 15.3l1.2-1.3"/>', 1.8),
+  gear: svgI('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>'),
+  pin: svgI('<path d="M12 21c4.5-4.8 7-8.3 7-11.5a7 7 0 1 0-14 0C5 12.7 7.5 16.2 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
   pdf: svgI('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/>'),
   edit: svgI('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   camera: svgI('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', 1.8),
@@ -214,7 +216,7 @@ const Sync = {
       const changed = await this.pull();
       this.lastOk = Date.now(); localStorage.setItem('halcon.lastSyncOk', this.lastOk);
       this.error = ''; this.setStatus('ok');
-      if (changed && !$('.sheet.show') && !/bewerk|nieuw|register|aankoop/.test(location.hash) && !document.activeElement.matches('input,textarea,select')) render(true);
+      if (changed && !$('.sheet.show') && !/bewerk|nieuw|register|aankoop|instellingen/.test(location.hash) && !document.activeElement.matches('input,textarea,select')) render(true);
     } catch (e) {
       console.warn('sync', e); this.error = e.message || String(e);
       this.setStatus(navigator.onLine ? 'error' : 'offline');
@@ -345,13 +347,43 @@ const Files = {
   },
 };
 
-/* ================= weer (Open-Meteo, vaste locatie Hamme) ================= */
-const HOME = { name: 'Hamme', lat: 51.0997, lon: 4.1356 };
+/* ================= naam, logo en weerlocatie van de valkerij =================
+   Ingesteld in de app (menu > Instellingen), anders de standaardwaarden uit config.js. */
+const Brand = {
+  get def() { return CFG.defaults || {}; },
+  get name() { return DB.settings().farmName || this.def.name || 'Mijn valkerij'; },
+  get logo() { return DB.settings().logo || this.def.logo || ''; },
+  get plate() { const s = DB.settings(); return !!(s.logo && s.logoPlate); },
+  get place() { return DB.settings().place || this.def.place || null; },
+  /** logo voor de startpagina; zonder logo: de naam in letters */
+  html() {
+    return this.logo ? `<img src="${this.logo}" alt="${esc(this.name)}" class="${this.plate ? 'plate' : ''}">` : `<div class="brand-name">${esc(this.name)}</div>`;
+  },
+  /** logo (of naam) in de bruine hoofding van een PDF */
+  async pdf(doc, x, y, h, maxW = 90) {
+    if (this._src !== this.logo) { this._img = this.logo ? await loadImg(this.logo) : null; this._src = this.logo; }
+    const img = this._img;
+    return () => {
+      if (img) {
+        const pad = this.plate ? 1.5 : 0, k = Math.min((h - 2 * pad) / img.height, (maxW - 2 * pad) / img.width), w = img.width * k, hh = img.height * k;
+        if (this.plate) { doc.setFillColor(255, 253, 248); doc.roundedRect(x, y + (h - hh) / 2 - pad, w + 2 * pad, hh + 2 * pad, 2, 2, 'F'); }
+        doc.addImage(img.src, 'PNG', x + pad, y + (h - hh) / 2, w, hh);
+      } else {
+        doc.setTextColor(248, 236, 214); doc.setFont('times', 'bold'); doc.setFontSize(18);
+        doc.text(doc.splitTextToSize(this.name, maxW).slice(0, 2), x, y + h / 2 + 1);
+      }
+    };
+  },
+};
+
+/* ================= weer (Open-Meteo) ================= */
+const placeOf = x => (x && x.place) || (Brand.def.place || Brand.place || {}).name || '';
 const WMO = [
   [[0], '☀️', 'Zonnig'], [[1], '🌤️', 'Licht bewolkt'], [[2], '⛅', 'Half bewolkt'], [[3], '☁️', 'Zwaar bewolkt'],
   [[45, 48], '🌫️', 'Mist'], [[51, 53, 55, 56, 57], '🌦️', 'Motregen'], [[61, 63, 80, 81], '🌧️', 'Regen'],
   [[65, 82], '🌧️', 'Zware regen'], [[66, 67], '🌧️', 'IJzel'], [[71, 73, 75, 77, 85, 86], '🌨️', 'Sneeuw'], [[95, 96, 99], '⛈️', 'Onweer'],
 ];
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 const wmo = c => WMO.find(x => x[0].includes(c)) || [[], '🌡️', 'Onbekend'];
 const DIRS = ['N', 'NO', 'O', 'ZO', 'Z', 'ZW', 'W', 'NW'];
 const dirName = deg => deg == null ? '' : DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
@@ -364,9 +396,9 @@ function weatherText(x, short) {
 }
 const Weather = {
   busy: false,
-  async fetchRange(api, from, to) {
+  async fetchRange(api, from, to, place) {
     const base = api === 'archive' ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
-    const u = `${base}?latitude=${HOME.lat}&longitude=${HOME.lon}&start_date=${from}&end_date=${to}&timezone=Europe%2FBrussels&wind_speed_unit=kmh` +
+    const u = `${base}?latitude=${place.lat}&longitude=${place.lon}&start_date=${from}&end_date=${to}&timezone=auto&wind_speed_unit=kmh` +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant';
     const r = await fetch(u); if (!r.ok) throw new Error('weer ' + r.status);
     const j = await r.json(), d = j.daily || {}, out = {};
@@ -378,7 +410,8 @@ const Weather = {
   },
   /** vult het weer aan bij metingen zonder (definitief) weer */
   async fill() {
-    if (this.busy || !navigator.onLine) return;
+    const place = Brand.place;
+    if (this.busy || !place || !navigator.onLine) return;
     const today = todayISO();
     const todo = DB.weights.filter(w => w.date && w.date <= today && (!w.weather || (!w.weather.final && w.weather.at !== today) || (!w.weather.final && w.date < today)));
     if (!todo.length) return;
@@ -388,23 +421,67 @@ const Weather = {
       const recentFrom = addDays(today, -80);
       const old = dates.filter(d => d < recentFrom), recent = dates.filter(d => d >= recentFrom);
       const res = {};
-      if (recent.length) Object.assign(res, await this.fetchRange('forecast', recent[0], recent[recent.length - 1]));
+      if (recent.length) Object.assign(res, await this.fetchRange('forecast', recent[0], recent[recent.length - 1], place));
       if (old.length) {
         // in blokken van max. 1 jaar
         for (let i = 0; i < old.length;) {
           const a = old[i]; let j = i; while (j + 1 < old.length && daysBetween(a, old[j + 1]) < 366) j++;
-          Object.assign(res, await this.fetchRange('archive', a, old[j])); i = j + 1;
+          Object.assign(res, await this.fetchRange('archive', a, old[j], place)); i = j + 1;
         }
       }
       let n = 0;
       for (const w of todo) {
         const x = res[w.date]; if (!x) continue;
-        w.weather = { ...x, final: w.date < today, at: today };
+        w.weather = { ...x, place: place.name, final: w.date < today, at: today };
         await DB.saveWeight(w); n++;
       }
       if (n && /gewicht/.test(location.hash) && !$('.sheet.show')) render(true);
     } catch (e) { console.warn('weer', e); }
     this.busy = false;
+  },
+};
+
+/* ================= weer op de startpagina: nu + de volgende twee dagen ================= */
+const HomeWeather = {
+  busy: false, failed: 0,
+  key() { const p = Brand.place; return p ? `${p.lat},${p.lon}` : ''; },
+  cached() {
+    try { const c = JSON.parse(localStorage.getItem('halcon.homeWeather')); return c && c.key === this.key() && c.days.some(d => d.date === todayISO()) ? c : null; } catch { return null; }
+  },
+  async refresh() {
+    const p = Brand.place, key = this.key(), c = this.cached();
+    if (!p || this.busy || !navigator.onLine || (c && Date.now() - c.at < 15 * 60e3)) return;
+    this.busy = true;
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day` +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant&forecast_days=3&timezone=auto&wind_speed_unit=kmh');
+      if (!r.ok) throw new Error('weer ' + r.status);
+      const j = await r.json(), n = j.current, d = j.daily;
+      const v = { key, at: Date.now(), now: { code: n.weather_code, temp: n.temperature_2m, wind: n.wind_speed_10m, dir: n.wind_direction_10m, night: n.is_day === 0 },
+        days: d.time.map((t, i) => ({ date: t, code: d.weather_code[i], tmin: d.temperature_2m_min[i], tmax: d.temperature_2m_max[i], wind: d.wind_speed_10m_max[i], dir: d.wind_direction_10m_dominant[i] })) };
+      localStorage.setItem('halcon.homeWeather', JSON.stringify(v)); this.failed = 0;
+    } catch (e) { console.warn('weer', e); this.failed = Date.now(); }
+    this.busy = false;
+    const el = $('#hw'); if (el) el.outerHTML = this.html();
+    if (key !== this.key()) this.refresh();
+  },
+  html() {
+    const p = Brand.place;
+    if (!p) return `<a id="hw" class="hw hw-empty" href="#/instellingen">${I.pin}<span>Stel je weerlocatie in om hier het weer te zien</span></a>`;
+    const c = this.cached(), title = `<div class="section-title" style="margin-top:22px">Weer in ${esc(p.name)}</div>`;
+    if (!c) return `<div id="hw">${title}<div class="hw hw-empty"><span>${!navigator.onLine || this.failed ? 'Het weer kan nu niet opgehaald worden.' : 'Weer wordt opgehaald…'}</span></div></div>`;
+    // de pijl wijst waar de wind naartoe waait; de letters zeggen waar hij vandaan komt
+    const wind = x => `<span class="hw-wind"><svg viewBox="0 0 24 24" style="transform:rotate(${Math.round((x.dir || 0) + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l6 17-6-4-6 4z" fill="currentColor"/></svg>${dirName(x.dir)} ${Math.round(x.wind)} km/u</span>`;
+    const deg = x => `${Math.round(x).toString().replace('-', '−')}°`;
+    const range = d => `${deg(d.tmin)} / ${deg(d.tmax)}`;
+    const [, ico, lbl] = wmo(c.now.code), today = c.days.find(d => d.date === todayISO());
+    const next = c.days.filter(d => d.date > todayISO()).slice(0, 2);
+    const time = new Intl.DateTimeFormat('nl-BE', { hour: '2-digit', minute: '2-digit' }).format(c.at);
+    return `<div id="hw">${title}<div class="hw">
+      <div class="hw-now"><span class="hw-ico">${c.now.night && c.now.code < 2 ? '🌙' : ico}</span><div class="hw-t"><b>${deg(c.now.temp)}C</b><span>${c.now.night && c.now.code === 0 ? 'Helder' : lbl}</span></div>
+        <div class="hw-r">${wind(c.now)}<span>vandaag ${range(today)}</span></div></div>
+      ${next.map(d => { const [, i, l] = wmo(d.code); return `<div class="hw-day"><b>${d.date === addDays(todayISO(), 1) ? 'Morgen' : cap(fmtDate(d.date, { weekday: 'long' }))}</b><span class="hw-i">${i}</span><span class="hw-l">${l}<small>${range(d)}</small></span>${wind(d)}</div>`; }).join('')}
+      </div><p class="hint hw-at">Bijgewerkt om ${time}</p></div>`;
   },
 };
 
@@ -476,6 +553,29 @@ function readImage(file, max = 1100, q = 0.84) {
     img.src = url;
   });
 }
+/** leest een logo in: doorzichtige achtergrond blijft behouden; plate = heeft een licht vlak nodig op de bruine hoofding */
+function readLogo(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const nw = img.naturalWidth || 600, nh = img.naturalHeight || 400;
+      const make = max => {
+        const k = Math.min(1, max / Math.max(nw, nh)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(nw * k)); c.height = Math.max(1, Math.round(nh * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c;
+      };
+      const s = make(120), px = s.getContext('2d').getImageData(0, 0, s.width, s.height).data;
+      let seen = 0, lum = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { seen++; lum += 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]; }
+      const opaque = seen > px.length / 4 * 0.97, plate = opaque || !seen || lum / seen < 150;
+      let out; for (const max of [900, 600, 400]) { out = make(max).toDataURL('image/png'); if (out.length < 450000) break; }
+      if (out.length >= 450000 && opaque) out = make(600).toDataURL('image/jpeg', 0.86);
+      URL.revokeObjectURL(url); res({ src: out, plate });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Afbeelding kon niet gelezen worden')); };
+    img.src = url;
+  });
+}
 function squareJPEG(src, size = 600) {
   return new Promise(res => {
     const img = new Image();
@@ -497,7 +597,7 @@ function loadImg(src) {
     const img = new Image();
     img.onload = () => {
       try {
-        const c = document.createElement('canvas'); c.width = img.naturalWidth / 3; c.height = img.naturalHeight / 3;
+        const c = document.createElement('canvas'); const k = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight)); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         done({ src: c.toDataURL('image/png'), width: c.width, height: c.height });
       } catch (e) { done(window.HALCON_LOGO || null); }
